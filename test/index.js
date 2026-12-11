@@ -1,4 +1,5 @@
 /* eslint-disable import/no-unassigned-import */
+import './concurrency.js'
 import './core.js'
 import './data.js'
 import './freeze.js'
