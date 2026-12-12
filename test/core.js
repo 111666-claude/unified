@@ -4,7 +4,15 @@ import {unified} from 'unified'
 
 test('core', async function (t) {
   await t.test('should expose the public api', async function () {
-    assert.deepEqual(Object.keys(await import('unified')).sort(), ['unified'])
+    assert.deepEqual(Object.keys(await import('unified')).sort(), [
+      'StreamSession',
+      'createStream',
+      'createStreamSession',
+      'processStream',
+      'streamProcess',
+      'streamProcessSync',
+      'unified'
+    ])
   })
 
   await t.test('should expose a frozen processor', async function () {

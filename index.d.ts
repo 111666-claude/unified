@@ -22,6 +22,23 @@ export type {
 
 export {unified} from './lib/index.js'
 
+export {
+  StreamSession,
+  createStream,
+  createStreamSession,
+  streamProcess,
+  streamProcessSync
+} from './lib/stream.js'
+export {streamProcess as processStream} from './lib/stream.js'
+
+export type {
+  Chunk,
+  ChunkSource,
+  StreamHandle,
+  StreamSessionOptions,
+  StreamStats
+} from './lib/stream.js'
+
 // See: <https://github.com/sindresorhus/type-fest/blob/main/source/empty-object.d.ts>
 declare const emptyObjectSymbol: unique symbol
 
