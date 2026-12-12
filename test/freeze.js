@@ -217,6 +217,170 @@ test('`freeze`', async function (t) {
 
       assert.equal(index, 2)
     })
+
+    await t.test(
+      'should not freeze or attach transforms when a plugin throws',
+      function () {
+        /** @type {Array<string>} */
+        const seen = []
+
+        const processor = unified()
+          .use(function () {
+            return function (tree) {
+              seen.push('transform')
+              return tree
+            }
+          })
+          .use(function () {
+            throw new Error('security')
+          })
+          .use(function () {
+            return function (tree) {
+              seen.push('policy')
+              return tree
+            }
+          })
+
+        assert.throws(function () {
+          processor.freeze()
+        }, /security/)
+
+        assert.equal(processor.frozen, undefined)
+
+        // A later request must not run the half-installed chain: it retries the
+        // chain and fails again, before anything can run.
+        assert.throws(function () {
+          processor.runSync({type: 'test'})
+        }, /security/)
+
+        assert.deepEqual(seen, [])
+      }
+    )
+
+    await t.test(
+      'should not process through a partially activated chain',
+      function () {
+        /** @type {Array<string>} */
+        const seen = []
+
+        const processor = unified()
+          .use(function () {
+            return function (tree) {
+              seen.push('transform')
+              return tree
+            }
+          })
+          .use(function () {
+            throw new Error('security')
+          })
+
+        processor.parser = simpleParser
+        processor.compiler = simpleCompiler
+
+        assert.throws(function () {
+          processor.processSync('alpha')
+        }, /security/)
+
+        assert.deepEqual(seen, [])
+      }
+    )
+
+    await t.test(
+      'should activate each plugin once when retried after fixing a plugin',
+      function () {
+        let broken = true
+        const calls = {one: 0, two: 0, three: 0}
+        /** @type {Array<string>} */
+        const seen = []
+
+        const processor = unified()
+          .use(function () {
+            calls.one++
+            // @ts-expect-error: check arbitrary data.
+            this.data('alpha', 'bravo')
+            return function (tree) {
+              seen.push('one')
+              return tree
+            }
+          })
+          .use(function () {
+            calls.two++
+            if (broken) throw new Error('security')
+            return function (tree) {
+              seen.push('two')
+              return tree
+            }
+          })
+          .use(function () {
+            calls.three++
+            return function (tree) {
+              seen.push('three')
+              return tree
+            }
+          })
+
+        assert.throws(function () {
+          processor.freeze()
+        }, /security/)
+
+        // The plugins that activated before the failure ran once; the failing
+        // plugin was called but did not activate, and the rest did not run.
+        assert.deepEqual(calls, {one: 1, two: 1, three: 0})
+        // @ts-expect-error: check arbitrary data.
+        assert.equal(processor.data('alpha'), 'bravo')
+
+        broken = false
+        processor.freeze()
+
+        assert.equal(processor.frozen, true)
+
+        // The plugins that already activated are not activated again; the
+        // fixed plugin and the plugins after it activate exactly once.
+        assert.deepEqual(calls, {one: 1, two: 2, three: 1})
+        // @ts-expect-error: check arbitrary data.
+        assert.equal(processor.data('alpha'), 'bravo')
+
+        processor.runSync({type: 'test'})
+
+        // No transformer is attached twice.
+        assert.deepEqual(seen, ['one', 'two', 'three'])
+      }
+    )
+
+    await t.test(
+      'should not let another processor inherit transforms from a failed chain',
+      function () {
+        let broken = true
+        /** @type {Array<string>} */
+        const seen = []
+
+        const processor = unified()
+          .use(function () {
+            return function (tree) {
+              seen.push('transform')
+              return tree
+            }
+          })
+          .use(function () {
+            if (broken) throw new Error('security')
+          })
+
+        assert.throws(function () {
+          processor.freeze()
+        }, /security/)
+
+        const empty = unified()
+        empty.runSync({type: 'test'})
+
+        assert.deepEqual(seen, [])
+
+        broken = false
+        processor.freeze()
+        processor.runSync({type: 'test'})
+
+        assert.deepEqual(seen, ['transform'])
+      }
+    )
   })
 })
 
